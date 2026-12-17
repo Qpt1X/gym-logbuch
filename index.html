@@ -615,6 +615,10 @@ body.has-rest main{padding-bottom:calc(190px + env(safe-area-inset-bottom,0px))}
 .dlt.mix{background:var(--sunk);color:var(--muted);display:inline-flex;gap:6px}
 .dlt.mix .u{color:var(--ok)}.dlt.mix .d{color:var(--pr)}
 .gsym{font-size:1.1rem;line-height:1;margin-right:2px}
+.next-unit{display:flex;align-items:center;justify-content:space-between;gap:12px;border-color:var(--accent);padding:14px 16px}
+.next-unit b{font-size:1.1rem;display:block}.next-unit .eyebrow{margin:0 0 2px}.next-unit .btn{flex:none}
+.wk-row{gap:12px}.wk-day{display:flex;flex-direction:column;align-items:center;min-width:42px;line-height:1.15}.wk-day b{font-size:.95rem}.wk-day small{color:var(--muted);font-size:.72rem}
+.tdot2{width:10px;height:10px;border-radius:50%;background:var(--tc,var(--muted));flex:none}
 </style>
 </head>
 <body>
@@ -715,7 +719,7 @@ function exGroups(e){ const g=Array.isArray(e.groups)&&e.groups.length?e.groups:
 function groupsText(e){ return exGroups(e).join(" · "); }
 const SETTING_SUGGEST = ["Sitzhöhe","Rückenlehne","Griff","Polster","Fußposition","Bank-Neigung","Kabelhöhe","Startposition"];
 const LS_KEY = "gym-logbuch.v1";
-const APP_VERSION = "3.27";
+const APP_VERSION = "3.28";
 const DAY_TYPES = [{k:"push",n:"Push",a:"Pu"},{k:"pull",n:"Pull",a:"Pl"},{k:"beine",n:"Beine",a:"B"},{k:"oben",n:"Oberkörper",a:"OK"},{k:"unten",n:"Unterkörper",a:"UK"},{k:"ganz",n:"Ganzkörper",a:"GK"},{k:"cardio",n:"Cardio",a:"C"},{k:"sonst",n:"Sonstiges",a:"S"}];
 DAY_TYPES.forEach(t=>t.c=t.k);
 const COLOR_NAMES={push:"Blau",pull:"Orange",beine:"Türkis",oben:"Gelb",unten:"Rosa",ganz:"Grün",cardio:"Lila",sonst:"Rot"};
@@ -1145,17 +1149,43 @@ function viewToday(){
   else h+=`<button class="btn ghost" data-act="tab" data-tab="history" style="align-self:flex-start">Training im Kalender planen</button>`;
   const doneIds=new Set(today.map(l=>l.exId));
   const recent=exs.filter(e=>!doneIds.has(e.id)).map(e=>({e,d:lastUsed(e.id)})).filter(x=>x.d).sort((a,b)=>b.d.localeCompare(a.d)).slice(0,5);
+  h+=lastTrainings(date,today);
   if(recent.length){
-    h+=`<div class="group"><h3>Zuletzt trainiert</h3><div class="list">${recent.map(({e,d})=>{
+    h+=`<details class="plan-edit"><summary>Einzelne Übungen von zuletzt</summary><div class="list" style="margin-top:10px">${recent.map(({e,d})=>{
       const l=logsFor(e.id)[0];
       return `<button class="item" data-act="openLog" data-ex="${esc(e.id)}" data-date="${date}">
-        <div class="grow"><div class="name">${esc(e.name)}</div><div class="sub num">${relDay(d)} · ${(l.sets||[]).map(s=>setPlain(s,assistCtx(l))).join(", ")}</div></div>${ICON.plusItem}</button>`;}).join("")}</div></div>`;
+        <div class="grow"><div class="name">${esc(e.name)}</div><div class="sub num">${relDay(d)} · ${(l.sets||[]).map(s=>setPlain(s,assistCtx(l))).join(", ")}</div></div>${ICON.plusItem}</button>`;}).join("")}</div></details>`;
   } else if(!today.length){
     h+=`<p class="hint">Tipp auf „Übung eintragen“, wähle ein Gerät und trag Gewicht und Wiederholungen pro Satz ein.</p>`;
   }
   return h;
 }
 
+function dayLabel(d){ const k=dayDiff(d); if(k===0) return "Heute"; if(k===1) return "Gestern"; return toDate(d).toLocaleDateString("de-DE",{weekday:"long"})+", "+fmtShort.format(toDate(d)); }
+// Startseite: Trainings dieser und letzter Woche mit Einheit + Vorschlag, was am längsten her ist
+function weekStart(d){ return addDays(d,-((toDate(d).getDay()+6)%7)); }
+function lastTrainings(date,today){
+  const T=templates(), hist=unitHistory(); if(!hist.length&&!T.length) return "";
+  const ws=weekStart(date), weeks=[{start:ws,label:"Diese Woche"},{start:addDays(ws,-7),label:"Letzte Woche"}];
+  const rowOf=x=>{ const t=x.unit&&S.docs.get(x.unit), ty=dayTypeKeys(dayDoc(x.date)).map(typeOf).filter(Boolean), wd=toDate(x.date).toLocaleDateString("de-DE",{weekday:"short"}).replace(".","");
+    return `<button class="item wk-row" data-act="day" data-date="${x.date}"><span class="wk-day"><b>${esc(wd)}</b><small>${esc(fmtShort.format(toDate(x.date)))}</small></span><div class="grow"><div class="name">${t?esc(t.name):ty.length?esc(typesName(ty)):"Freies Training"}</div>
+      <div class="sub">${t?"":ty.length?"keine Einheit · ":""}${x.n} ${x.n===1?"Übung":"Übungen"}</div></div>${ty.map(y=>`<span class="tdot2 ty-${y.c}"></span>`).join("")}${ICON.chev}</button>`; };
+  const blocks=weeks.map(w=>{ const end=addDays(w.start,6), rows=hist.filter(x=>x.date>=w.start&&x.date<=end).sort((a,b)=>a.date.localeCompare(b.date));
+    return `<div class="group"><h3>${w.label} · ${esc(fmtShort.format(toDate(w.start)))}–${esc(fmtShort.format(toDate(end)))}</h3>${rows.length?`<div class="list">${rows.map(rowOf).join("")}</div>`:`<p class="meta" style="margin:0">Noch kein Training</p>`}</div>`; }).join("");
+  let next="";
+  if(T.length>=2&&!today.length&&!planItems(date).length){
+    const L=T.map(t=>({t,last:unitLastDone(t,hist)})).sort((a,b)=>(a.last||"").localeCompare(b.last||""));
+    const n=L[0], ago=n.last?dayDiff(n.last):null;
+    next=`<div class="card next-unit"><div><p class="eyebrow">Am längsten her</p><b>${esc(n.t.name)}</b><div class="meta">${n.last?`zuletzt ${ago===1?"gestern":`vor ${ago} Tagen`} (${esc(fmtShort.format(toDate(n.last)))})`:"noch nie trainiert"}</div></div>
+      <button class="btn primary" data-act="applyTplNow" data-id="${esc(n.t.id)}" data-date="${date}">Übernehmen</button></div>`;
+  }
+  return `${next}${blocks}<p class="hint">Zeigt, welche Einheit du an welchem Tag trainiert hast, für diese und die letzte Woche. Bei älteren Tagen erkennt die App die Einheit an den Übungen. Stimmt eine nicht, tipp den Tag an und wähl unter „Einheit“ die richtige. „Am längsten her“ schlägt die Einheit vor, die du am längsten nicht gemacht hast.</p>`;
+}
+function unitPicker(date){
+  const T=templates().sort((x,y)=>x.name.localeCompare(y.name,"de",{numeric:true})); if(!T.length||!(logsByDate().get(date)||[]).length) return "";
+  const d=dayDoc(date)||{}, cur=unitOfDay(date), guessed=cur&&!d.unit;
+  return `<div class="field"><span>Einheit${guessed?' <span style="font-weight:400">· erkannt</span>':""}</span><div class="chips">${T.map(t=>`<button class="chip" data-act="setDayUnit" data-date="${date}" data-v="${esc(t.id)}" aria-pressed="${cur===t.id}">${esc(t.name)}</button>`).join("")}<button class="chip" data-act="setDayUnit" data-date="${date}" data-v="none" aria-pressed="${!cur}">Keine</button></div></div>`;
+}
 function exerciseList(list,act,sel){
   const q=S.query.trim().toLowerCase();
   const filtered=list.filter(e=>!q||e.name.toLowerCase().includes(q)||exGroups(e).some(g=>g.toLowerCase().includes(q)));
@@ -1443,7 +1473,7 @@ function saveDay(date,patch){
   else next.types=dayTypeKeys(next);
   delete next.type;
   if(!next.types.length) delete next.types; if(!next.plan||!next.plan.length) delete next.plan; if(!next.note) delete next.note; if(!next.order||!next.order.length) delete next.order; if(!next.done) delete next.done; if(!next.dur) delete next.dur; if(!next.wx) delete next.wx; if(!(next.bw>0)) delete next.bw; if(!(next.steps>0)) delete next.steps;
-  if(!next.acts||!next.acts.length) delete next.acts; if(!next.food||!Object.keys(next.food).length) delete next.food;
+  if(!next.unit) delete next.unit; if(!next.acts||!next.acts.length) delete next.acts; if(!next.food||!Object.keys(next.food).length) delete next.food;
   put("dy_"+date,(next.types||next.plan||next.note||next.order||next.done||next.dur||next.wx||next.bw||next.steps||next.acts||next.food)?next:null);
 }
 function sortDayLogs(date,ls){
@@ -1532,10 +1562,12 @@ function itemsFromDay(date){
   return planItems(date).map(x=>({...x}));
 }
 // Übernehmen mit Rückgängig: vorherigen Plan und Trainingsart merken
-function applyWithUndo(date,items,types,name){
+function applyWithUndo(date,items,types,name,unitId){
   const d=dayDoc(date)||{};
-  S.undoApply={date,name,plan:JSON.parse(JSON.stringify(d.plan||[])),types:[...dayTypeKeys(d)]};
-  return applyItems(date,items,types);
+  S.undoApply={date,name,plan:JSON.parse(JSON.stringify(d.plan||[])),types:[...dayTypeKeys(d)],unit:d.unit||null};
+  const r=applyItems(date,items,types);
+  if(unitId) saveDay(date,{unit:unitId});
+  return r;
 }
 function undoBar(date){
   const U=S.undoApply; if(!U||U.date!==date) return "";
@@ -1559,11 +1591,29 @@ function tplSaveForm(date){
     <div class="btn-row"><button class="btn primary" data-act="tplSave" data-date="${date}">Speichern</button><button class="btn" data-act="tplCancel">Abbrechen</button></div></div>`;
 }
 // Wann wurde eine Einheit zuletzt trainiert? Letzter Trainingstag mit derselben Trainingsart
-function unitLastDone(t){
-  const ty=new Set(t.types||[]); if(!ty.size) return null;
-  const days=[...logsByDate().keys()].filter(d=>d<=todayStr()&&dayTypeKeys(dayDoc(d)).some(k=>ty.has(k))).sort();
-  return days.pop()||null;
+/* ---------- Welche Einheit wurde an einem Tag trainiert? ----------
+   Seit Version 3.28 merkt sich die App das beim Übernehmen (day.unit) oder du wählst es im Verlauf aus.
+   Für ältere Tage wird die Einheit erraten: die mit den meisten gemeinsamen Übungen (mind. die Hälfte). */
+function unitOfDay(date,byDate){
+  const d=dayDoc(date)||{}; if(d.unit==="none") return null;
+  if(d.unit&&S.docs.get(d.unit)) return d.unit;
+  const ls=(byDate||logsByDate()).get(date)||[]; if(!ls.length) return null;
+  const done=new Set(ls.map(l=>l.exId)), ty=new Set(dayTypeKeys(d));
+  let best=null, bs=0;
+  for(const t of templates()){
+    const its=new Set((t.items||[]).map(i=>i.id)); if(!its.size) continue;
+    let both=0; for(const id of done) if(its.has(id)) both++;
+    const score=both/(new Set([...done,...its]).size) + ((t.types||[]).some(k=>ty.has(k))?0.05:0);
+    if(score>bs){ bs=score; best=t.id; }
+  }
+  return bs>=0.5?best:null;
 }
+function unitHistory(){
+  const byDate=logsByDate(), out=[];
+  for(const d of [...byDate.keys()].filter(d=>d<=todayStr()).sort().reverse()) out.push({date:d,unit:unitOfDay(d,byDate),n:new Set(byDate.get(d).map(l=>l.exId)).size});
+  return out;
+}
+function unitLastDone(t,hist){ const h=(hist||unitHistory()).find(x=>x.unit===t.id); return h?h.date:null; }
 // Vorschläge: Trainingsarten, die du schon trainiert, aber noch nicht als Einheit gespeichert hast
 function unitSuggestions(){
   const have=new Set(templates().map(t=>[...(t.types||[])].sort().join("+")).filter(Boolean)), names=new Set(templates().map(t=>t.name.toLowerCase()));
@@ -1733,7 +1783,7 @@ function viewHistory(){
 function viewDay(date){
   const ls=sortDayLogs(date,logsByDate().get(date)||[]);
   const fut=date>todayStr(), doc=dayDoc(date);
-  let h=`<div class="date-head"><p class="eyebrow">${esc(fut?"Planen · "+relDay(date):relDay(date))}</p><h2>${esc(fmtLong.format(toDate(date)))}</h2></div>`+typePicker(date);
+  let h=`<div class="date-head"><p class="eyebrow">${esc(fut?"Planen · "+relDay(date):relDay(date))}</p><h2>${esc(fmtLong.format(toDate(date)))}</h2></div>`+typePicker(date)+unitPicker(date);
   if(fut){
     h+=`<button class="btn primary" data-act="applyOpen" data-date="${date}">${ICON.copy}Einheit übernehmen</button>`;
     h+=planEditor(date);
@@ -1903,11 +1953,11 @@ document.addEventListener("click",ev=>{
         onOk:()=>{ savePlan(d,planItems(d).filter(x=>x.id!==id)); render(); toast(`„${e?e.name:"Übung"}“ aus dem Plan entfernt`); }}); break; }
     case "tplFromDays": { const L=unitSuggestions(); for(const x of L){ put(rid("tp"),{kind:"tpl",name:x.name,types:[...x.types],items:itemsFromDay(x.date),createdAt:Date.now(),updatedAt:Date.now()}); }
       render(); toast(L.length===1?`Einheit „${L[0].name}“ angelegt`:`${L.length} Einheiten angelegt`); break; }
-    case "undoApply": { const U=S.undoApply; if(!U) return; S.undoApply=null; savePlan(U.date,U.plan.map(x=>typeof x==="string"?{id:x}:x)); saveDay(U.date,{types:U.types}); render(); toast(`„${U.name}“ wieder entfernt`); break; }
+    case "undoApply": { const U=S.undoApply; if(!U) return; S.undoApply=null; savePlan(U.date,U.plan.map(x=>typeof x==="string"?{id:x}:x)); saveDay(U.date,{types:U.types,unit:U.unit}); render(); toast(`„${U.name}“ wieder entfernt`); break; }
     case "undoDismiss": S.undoApply=null; render(); break;
     case "planClear": { const d=b.dataset.date, n=planItems(d).length;
       askConfirm({title:`Soll der Plan für ${d===todayStr()?"heute":fmtShortY.format(toDate(d))} wirklich geleert werden?`,text:`${n} geplante ${n===1?"Übung wird":"Übungen werden"} aus dem Plan genommen. Bereits eingetragene Sätze bleiben erhalten.`,ok:"Plan leeren",
-        onOk:()=>{ S.undoApply=null; savePlan(d,[]); saveDay(d,{types:[]}); render(); toast("Plan geleert"); }}); break; }
+        onOk:()=>{ S.undoApply=null; savePlan(d,[]); saveDay(d,{types:[],unit:null}); render(); toast("Plan geleert"); }}); break; }
     case "remToggle": saveRem({on:!remCfg().on}); render(); break;
     case "remWeeks": saveRem({weeks:+b.dataset.v}); render(); break;
     case "remStyle": saveRem({style:b.dataset.v}); render(); break;
@@ -1949,13 +1999,17 @@ document.addEventListener("click",ev=>{
     case "stepsStart": Steps.start().then(ok=>{ if(ok){ toast("Schritte werden gezählt, solange die App offen ist"); render(); } }); break;
     case "stepsStop": Steps.stop(); toast("Schritte gespeichert"); render(); break;
     case "askWeight": saveCfg({askWeight:!askWeight()}); render(); break;
+    case "applyTplNow": { const t=S.docs.get(b.dataset.id), d=b.dataset.date; if(!t) return; put(b.dataset.id,{...t,usedAt:Date.now()});
+      const r=applyWithUndo(d,t.items||[],t.types||[],t.name,b.dataset.id); render(); toast(`„${t.name}“ übernommen · ${r.total} ${r.total===1?"Übung":"Übungen"}`); break; }
+    case "setDayUnit": { const d=b.dataset.date, v=b.dataset.v, t=S.docs.get(v); saveDay(d,{unit:v}); if(t&&!dayTypeKeys(dayDoc(d)).length&&(t.types||[]).length) saveDay(d,{types:[...t.types]}); render(); toast(v==="none"?"Keine Einheit":`Einheit: ${t?t.name:""}`); break; }
     case "applyOpen": push({type:"applyPick",date:b.dataset.date}); break;
     case "applyDay": case "applyTpl": {
       const d=top().date; let items, types;
       let name;
-      if(a==="applyDay"){ items=itemsFromDay(b.dataset.src); types=dayTypeKeys(dayDoc(b.dataset.src)); name="Training vom "+fmtShortY.format(toDate(b.dataset.src)); }
-      else { const t=S.docs.get(b.dataset.id); if(!t) return; items=t.items||[]; types=t.types||[]; name=t.name; put(b.dataset.id,{...t,usedAt:Date.now()}); }
-      const r=applyWithUndo(d,items,types,name); pop();
+      let unitId=null;
+      if(a==="applyDay"){ items=itemsFromDay(b.dataset.src); types=dayTypeKeys(dayDoc(b.dataset.src)); name="Training vom "+fmtShortY.format(toDate(b.dataset.src)); unitId=unitOfDay(b.dataset.src); }
+      else { const t=S.docs.get(b.dataset.id); if(!t) return; items=t.items||[]; types=t.types||[]; name=t.name; unitId=b.dataset.id; put(b.dataset.id,{...t,usedAt:Date.now()}); }
+      const r=applyWithUndo(d,items,types,name,unitId); pop();
       if(d===todayStr()&&top()==null) render();
       toast(`${r.total} ${r.total===1?"Übung":"Übungen"} übernommen`); break;
     }
@@ -1979,7 +2033,7 @@ document.addEventListener("click",ev=>{
       if(D.items.some((x,k)=>x.id===nw.id&&k!==t.swap)){ toast(`„${nw.name}“ ist schon in der Einheit`); return; }
       D.items[t.swap]={id:nw.id}; pop(); toast(`${old?old.name+" → ":""}${nw.name}`); break; }
     case "tplToday": { if(!saveTplDraft()) return; const t=S.docs.get(b.dataset.id||S.lastTplId); if(!t) return;
-      const r=applyWithUndo(todayStr(),t.items||[],t.types||[],t.name); put(S.lastTplId,{...t,usedAt:Date.now()}); setTab("today"); toast(`„${t.name}“ für heute übernommen · ${r.total} ${r.total===1?"Übung":"Übungen"}`); break; }
+      const r=applyWithUndo(todayStr(),t.items||[],t.types||[],t.name,S.lastTplId); put(S.lastTplId,{...t,usedAt:Date.now()}); setTab("today"); toast(`„${t.name}“ für heute übernommen · ${r.total} ${r.total===1?"Übung":"Übungen"}`); break; }
     case "tplToggle": { const D=S.tplDraft; if(!D) return; const id=b.dataset.ex, i=D.items.findIndex(x=>x.id===id); if(i>=0) D.items.splice(i,1); else D.items.push({id}); const y=window.scrollY; render(); window.scrollTo(0,y); break; }
     case "tplRm": { const D=S.tplDraft; if(!D) return; const i=+b.dataset.i, e=ex(D.items[i]&&D.items[i].id);
       askConfirm({title:`Soll „${e?e.name:"diese Übung"}“ wirklich aus der Einheit „${D.name.trim()||"ohne Namen"}“ entfernt werden?`,text:"Die Übung selbst und deine bisherigen Einträge bleiben erhalten. Die Änderung gilt, sobald du die Einheit speicherst.",ok:"Entfernen",
