@@ -719,7 +719,7 @@ function exGroups(e){ const g=Array.isArray(e.groups)&&e.groups.length?e.groups:
 function groupsText(e){ return exGroups(e).join(" · "); }
 const SETTING_SUGGEST = ["Sitzhöhe","Rückenlehne","Griff","Polster","Fußposition","Bank-Neigung","Kabelhöhe","Startposition"];
 const LS_KEY = "gym-logbuch.v1";
-const APP_VERSION = "3.28";
+const APP_VERSION = "3.29";
 const DAY_TYPES = [{k:"push",n:"Push",a:"Pu"},{k:"pull",n:"Pull",a:"Pl"},{k:"beine",n:"Beine",a:"B"},{k:"oben",n:"Oberkörper",a:"OK"},{k:"unten",n:"Unterkörper",a:"UK"},{k:"ganz",n:"Ganzkörper",a:"GK"},{k:"cardio",n:"Cardio",a:"C"},{k:"sonst",n:"Sonstiges",a:"S"}];
 DAY_TYPES.forEach(t=>t.c=t.k);
 const COLOR_NAMES={push:"Blau",pull:"Orange",beine:"Türkis",oben:"Gelb",unten:"Rosa",ganz:"Grün",cardio:"Lila",sonst:"Rot"};
@@ -960,7 +960,7 @@ function openDraft(exId,date){
   let sets;
   const xin=x=>{ const o={}; if(x) for(const [k,v] of Object.entries(x)){ const d=fieldDef(k); o[k]=v==null?"":d&&d.type==="num"?inputVal(v):String(v); } return o; };
   if(existing&&existing.sets&&existing.sets.length) sets=existing.sets.map(s=>({w:inputVal(s.w),r:s.r==null?"":String(s.r),x:xin(s.x)}));
-  else { const tg=planTarget(date,exId); sets=Array.from({length:Math.max(tg&&tg.sets&&tg.sets.length?tg.sets.length:tg&&tg.s?tg.s:last&&last.sets?last.sets.length:3,1)},()=>({w:"",r:"",x:{}})); }
+  else { const tg=planTarget(date,exId); sets=Array.from({length:Math.max(tg&&tg.s?tg.s:last&&last.sets?last.sets.length:3,1)},()=>({w:"",r:"",x:{}})); }
   S.draft={exId,date,sets,note:existing&&existing.note?existing.note:"",kcal:existing&&existing.kcal?String(existing.kcal):"",existed:!!existing};
 }
 /* ---------- Vergleich mit der letzten Einheit (Optionen: aus · „Zeile unter jedem Satz“ · „Vergleichstabelle“) ---------- */
@@ -1020,8 +1020,7 @@ function ghosts(){
     const own={w:parseNum(s.w),r:parseNum(s.r),x:{}};
     for(const k of XK){ const v=parseX(fieldDef(k),s.x&&s.x[k]); if(v!=null&&v!=="") own.x[k]=v; }
     let g=lastSets[i]||prev||(lastSets.length?lastSets[lastSets.length-1]:null);
-    if(tg&&tg.sets&&tg.sets.length){ const ts=tg.sets[Math.min(i,tg.sets.length-1)]; if(!(prev&&prev.own&&i>=tg.sets.length)) g={w:ts.w??null,r:ts.r??null,x:{...(ts.x||{})}}; }
-    else if(tg&&(tg.w!=null||tg.r!=null)&&!(prev&&prev.own)) g={w:tg.w??(g?g.w:null),r:tg.r??(g?g.r:null),x:g&&g.x||{}};
+    if(tg&&(tg.w!=null||tg.r!=null)&&!(prev&&prev.own)) g={w:tg.w??(g?g.w:null),r:tg.r??(g?g.r:null),x:g&&g.x||{}};
     out.push(g?{w:g.w,r:g.r,x:{...(g.x||{})}}:{w:null,r:null,x:{}});
     const hasOwn=own.w!=null||own.r!=null||Object.keys(own.x).length;
     prev=hasOwn?{w:own.w??(g?g.w:null),r:own.r??(g?g.r:null),x:{...(g&&g.x||{}),...own.x},own:true}:(g||prev);
@@ -1499,7 +1498,7 @@ function planIds(date){ return planItems(date).map(x=>x.id); }
 function planTarget(date,exId){ return planItems(date).find(x=>x.id===exId)||null; }
 function savePlan(date,items){ saveDay(date,{plan:items.map(x=>{const o={id:x.id}; for(const k of ["s","r","w"]) if(x[k]!=null) o[k]=x[k]; if(Array.isArray(x.sets)&&x.sets.length) o.sets=x.sets.map(st=>{const q={}; if(st.w!=null) q.w=st.w; if(st.r!=null) q.r=st.r; if(st.x&&Object.keys(st.x).length) q.x={...st.x}; return q;}); return o;})}); }
 function addToPlan(date,id){ const items=planItems(date); if(!items.some(x=>x.id===id)){ items.push({id}); savePlan(date,items); } }
-function targetText(t){ if(!t) return ""; if(Array.isArray(t.sets)&&t.sets.length) return t.sets.map(setPlain).join(" · "); let s=t.s&&t.r?`${t.s} × ${t.r}`:t.s?`${t.s} ${t.s===1?"Satz":"Sätze"}`:t.r?`${t.r} Wdh.`:""; if(t.w!=null) s+=(s?" · ":"")+fmtNum(t.w)+" kg"; return s; }
+function targetText(t){ if(!t) return ""; let s=t.s&&t.r?`${t.s} × ${t.r}`:t.s?`${t.s} ${t.s===1?"Satz":"Sätze"}`:t.r?`${t.r} Wdh.`:""; if(t.w!=null) s+=(s?" · ":"")+fmtNum(t.w)+" kg"; return s; }
 /* ---------- Erinnerung an die Körperanalyse ----------
    Fällig: letzte Messung (InBody/Fitnesshub) oder „Erledigt“ + Intervall. Darstellung wählbar:
    A große Karte (nur wenn fällig) · B schmaler Hinweis (nur wenn fällig) · C Fortschrittsbalken (immer sichtbar). */
@@ -1576,8 +1575,10 @@ function undoBar(date){
 function applyItems(date,items,types){
   const cur=planItems(date), byId=new Map(cur.map(x=>[x.id,x]));
   let added=0;
-  for(const it of items){ if(!ex(it.id)) continue; const o={id:it.id}; if(it.sets&&it.sets.length) o.sets=it.sets.map(s=>({...s})); else for(const k of ["s","r","w"]) if(it[k]!=null) o[k]=it[k];
-    if(byId.has(it.id)) Object.assign(byId.get(it.id),o,o.sets?{s:undefined,r:undefined,w:undefined}:{}); else { cur.push(o); byId.set(it.id,o); added++; } }
+  // Nur die Übung übernehmen (plus von Hand gesetzte Ziele s/r/w). Gespeicherte Satzwerte einer Einheit oder eines
+  // alten Tages werden NICHT übernommen: Vorschläge kommen immer aus deinem tatsächlich letzten Training.
+  for(const it of items){ if(!ex(it.id)) continue; const o={id:it.id}; for(const k of ["s","r","w"]) if(it[k]!=null) o[k]=it[k];
+    if(byId.has(it.id)){ const x=byId.get(it.id); delete x.sets; Object.assign(x,o); } else { cur.push(o); byId.set(it.id,o); added++; } }
   savePlan(date,cur);
   if(types&&types.length&&!dayTypeKeys(dayDoc(date)).length) saveDay(date,{types:[...types]});
   return {added,total:items.length};
@@ -1646,10 +1647,11 @@ function viewApplyPick(date){
   h+=days.length?`<details class="plan-edit"><summary>Oder ein früheres Training übernehmen</summary><div class="group" style="margin-top:10px">${days.length?`<div class="list">${days.map(d=>{const n=byDate.get(d).length, names=sortDayLogs(d,byDate.get(d)).map(l=>ex(l.exId)).filter(Boolean).map(e=>e.name); return `<button class="item" data-act="applyDay" data-src="${d}"><div class="grow"><div class="name" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${esc(dayDiff(d)<7?relDay(d):fmtShortY.format(toDate(d)))} ${typeBadge(d)}</div><div class="sub">${n} ${n===1?"Übung":"Übungen"} · ${esc(names.slice(0,4).join(", "))}${names.length>4?" …":""}</div></div>${ICON.plusItem}</button>`;}).join("")}</div>`:`<p class="hint">Noch keine früheren Trainings eingetragen.</p>`}</div></details>`:"";
   return h;
 }
+function lastText(exId){ const l=logsFor(exId).find(x=>x.date<=todayStr()); return l?`zuletzt ${esc(dayDiff(l.date)<7?relDay(l.date):fmtShortY.format(toDate(l.date)))}: ${esc((l.sets||[]).map(s=>setPlain(s,assistCtx(l))).join(" · "))}`:"noch nie trainiert"; }
 function viewTplEdit(){
   const D=S.tplDraft; if(!D) return `<p class="hint">Diese Einheit gibt es nicht mehr.</p>`;
   const rows=D.items.map((it,i)=>{ const e=ex(it.id); if(!e) return ""; const tg=targetText(it);
-    return `<div class="tpl-row"><button class="tpl-main" data-act="tplSwapOpen" data-i="${i}" aria-label="${esc(e.name)} austauschen">${exThumb(e)}<span class="grow"><b>${esc(e.name)}</b><span class="meta num">${tg?esc(tg):"Werte vom letzten Mal"}</span><span class="swap-l">${ICON.swap}Austauschen</span></span></button>
+    return `<div class="tpl-row"><button class="tpl-main" data-act="tplSwapOpen" data-i="${i}" aria-label="${esc(e.name)} austauschen">${exThumb(e)}<span class="grow"><b>${esc(e.name)}</b><span class="meta num">${tg?"Ziel: "+esc(tg):lastText(e.id)}</span><span class="swap-l">${ICON.swap}Austauschen</span></span></button>
       <button class="icon-btn" data-act="tplMove" data-i="${i}" data-d="-1" aria-label="Nach oben"${i===0?" disabled":""}>${ICON.up}</button>
       <button class="icon-btn" data-act="tplMove" data-i="${i}" data-d="1" aria-label="Nach unten"${i===D.items.length-1?" disabled":""}>${ICON.down}</button>
       <button class="icon-btn trash" data-act="tplRm" data-i="${i}" aria-label="${esc(e.name)} entfernen">${ICON.trash}</button></div>`; }).join("");
